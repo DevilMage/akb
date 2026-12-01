@@ -9,7 +9,9 @@
      - ratedVoltage — номинальное напряжение, В (по умолчанию 9);
      - brightness   — V_лампы / ratedVoltage, 0..2+;
      - lit          — горит ли (brightness ≥ 0.2);
-     - burned       — перегорела ли (brightness ≥ 2).
+     - burned       — перегорела ли (brightness ≥ 2);
+     - color        — цвет лампы: 'warm' (по умолчанию), 'red', 'orange',
+                      'green', 'blue', 'purple' или HEX ('#ff5500').
 
    Радиус ореола и плотность свечения растут ЛИНЕЙНО с brightness.
    Чем выше напряжение на лампе — тем шире и ярче ореол.
@@ -38,10 +40,45 @@
     burnedEdge:   '#5a5a66'
   };
 
+  // Палитра предустановленных цветов (RGB)
+  const COLOR_PRESETS = {
+    red:    { r: 255, g: 55,  b: 55  },
+    orange: { r: 255, g: 140, b: 30  },
+    green:  { r: 50,  g: 235, b: 95  },
+    blue:   { r: 55,  g: 145, b: 255 },
+    purple: { r: 195, g: 75,  b: 255 }
+  };
+
   const W = 56;
   const H = 104;
 
-  function filamentColor(b) {
+  // Парсер HEX (#RGB или #RRGGBB) в { r, g, b }
+  function parseColor(colorKey) {
+    if (!colorKey || colorKey === 'warm') return null;
+    const key = String(colorKey).trim().toLowerCase();
+    if (COLOR_PRESETS[key]) return COLOR_PRESETS[key];
+
+    if (key.startsWith('#')) {
+      let hex = key.slice(1);
+      if (hex.length === 3) {
+        hex = hex.split('').map(ch => ch + ch).join('');
+      }
+      if (hex.length === 6) {
+        const num = parseInt(hex, 16);
+        if (!Number.isNaN(num)) {
+          return {
+            r: (num >> 16) & 255,
+            g: (num >> 8) & 255,
+            b: num & 255
+          };
+        }
+      }
+    }
+    return null;
+  }
+
+  // Классический цвет нагрева вольфрамовой спирали
+  function warmFilamentColor(b) {
     const t = Math.max(0, Math.min(2, b));
     let r, g, bl;
     if (t <= 0.4) {
@@ -61,6 +98,25 @@
       r = 255;            g = 240 + 15 * k;  bl = 100 + 130 * k;
     }
     return { r: Math.round(r), g: Math.round(g), b: Math.round(bl) };
+  }
+
+  // Цвет с учётом выбранного режима (warm или кастомный цвет колбы)
+  function getLampColor(b, customRgb) {
+    if (!customRgb) return warmFilamentColor(b);
+
+    const t = Math.max(0, Math.min(2, b));
+    const dimFactor = t < 1.0 ? (0.45 + 0.55 * t) : 1.0;
+    const whiteBoost = t > 1.0 ? (t - 1.0) * 0.45 : 0;
+
+    const r = customRgb.r * dimFactor + (255 - customRgb.r * dimFactor) * whiteBoost;
+    const g = customRgb.g * dimFactor + (255 - customRgb.g * dimFactor) * whiteBoost;
+    const bl = customRgb.b * dimFactor + (255 - customRgb.b * dimFactor) * whiteBoost;
+
+    return {
+      r: Math.round(Math.min(255, r)),
+      g: Math.round(Math.min(255, g)),
+      b: Math.round(Math.min(255, bl))
+    };
   }
 
   function drawSpiralPath(ctx, x1, x2, yTop, yBot, loops) {
@@ -85,6 +141,7 @@
     defaults: {
       type: 'lamp',
       label: 'Лампа',
+      color: 'warm',
       ratedVoltage: 9,
       brightness: 0,
       lit: false,
@@ -100,7 +157,8 @@
       const burned     = !!this.burned;
       const brightness = Math.max(0, this.brightness || 0);
       const lit        = !burned && brightness >= 0.2;
-      const col        = filamentColor(brightness);
+      const customRgb  = parseColor(this.color);
+      const col        = getLampColor(brightness, customRgb);
 
       const cx  = 0;
       const top = -H / 2;
@@ -190,15 +248,18 @@
         );
         g.addColorStop(0,   `rgba(${Math.min(255, col.r + 40)}, ${Math.min(255, col.g + 40)}, ${Math.min(255, col.b + 40)}, ${alphaIn})`);
         g.addColorStop(0.6, `rgba(${col.r}, ${col.g}, ${col.b}, ${alphaIn * 0.5})`);
-        g.addColorStop(1,   'rgba(255, 255, 255, 0)');
+        g.addColorStop(1,   customRgb ? `rgba(${customRgb.r}, ${customRgb.g}, ${customRgb.b}, 0.12)` : 'rgba(255, 255, 255, 0)');
         ctx.fillStyle = g;
       } else {
-        ctx.fillStyle = COL.glassFill;
+        ctx.fillStyle = customRgb
+          ? `rgba(${customRgb.r}, ${customRgb.g}, ${customRgb.b}, 0.22)`
+          : COL.glassFill;
       }
       ctx.fill();
 
       ctx.strokeStyle = burned ? COL.burnedEdge
                        : lit ? `rgb(${Math.round(col.r * 0.7)}, ${Math.round(col.g * 0.7)}, ${Math.round(col.b * 0.7)})`
+                       : customRgb ? `rgba(${customRgb.r}, ${customRgb.g}, ${customRgb.b}, 0.65)`
                        : COL.glassEdge;
       ctx.lineWidth = lit ? 1.6 : 1.3;
       ctx.stroke();
