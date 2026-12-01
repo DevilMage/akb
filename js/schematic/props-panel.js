@@ -457,6 +457,75 @@
 
     appendNumberInput(ctx, comp, 'ratedVoltage', 'Номинальное напряжение (В)', 0.5, 220, 0.5, 9, false);
 
+    // ---- Выбор цвета свечения ----
+    const colorRow = document.createElement('div');
+    colorRow.className = 'props-row';
+
+    const colorLabel = document.createElement('label');
+    colorLabel.textContent = 'Цвет свечения';
+    colorRow.appendChild(colorLabel);
+
+    const colorGroup = document.createElement('div');
+    colorGroup.className = 'props-color-group';
+
+    const swatchesWrap = document.createElement('div');
+    swatchesWrap.className = 'props-color-swatches';
+
+    const LAMP_COLORS = [
+      { id: 'warm',   title: 'Тёплый (стандарт)', bg: 'radial-gradient(circle at 35% 35%, #fff5cc, #ffae2b)' },
+      { id: 'red',    title: 'Красный',           bg: '#ff3737' },
+      { id: 'orange', title: 'Оранжевый',         bg: '#ff8c1e' },
+      { id: 'green',  title: 'Зелёный',           bg: '#32eb5f' },
+      { id: 'blue',   title: 'Синий',             bg: '#3791ff' },
+      { id: 'purple', title: 'Фиолетовый',        bg: '#c34bff' }
+    ];
+
+    const currentColor = String(comp.color || 'warm').toLowerCase();
+
+    LAMP_COLORS.forEach(item => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'props-color-swatch' + (currentColor === item.id ? ' active' : '');
+      btn.title = item.title;
+      btn.style.background = item.bg;
+      btn.addEventListener('click', () => {
+        ctx.pushHistory();
+        comp.color = item.id;
+        refresh(ctx);
+        ctx.render();
+      });
+      swatchesWrap.appendChild(btn);
+    });
+
+    colorGroup.appendChild(swatchesWrap);
+
+    // Произвольный HEX-цвет
+    const colorPicker = document.createElement('input');
+    colorPicker.type = 'color';
+    colorPicker.title = 'Свой оттенок';
+    const presetToHex = {
+      warm: '#ffae2b',
+      red: '#ff3737',
+      orange: '#ff8c1e',
+      green: '#32eb5f',
+      blue: '#3791ff',
+      purple: '#c34bff'
+    };
+    colorPicker.value = currentColor.startsWith('#') && (currentColor.length === 7)
+      ? currentColor
+      : (presetToHex[currentColor] || '#ffae2b');
+
+    colorPicker.addEventListener('input', () => {
+      comp.color = colorPicker.value;
+      swatchesWrap.querySelectorAll('.props-color-swatch').forEach(el => el.classList.remove('active'));
+      ctx.render();
+    });
+    colorPicker.addEventListener('change', () => ctx.pushHistory());
+
+    colorGroup.appendChild(colorPicker);
+    colorRow.appendChild(colorGroup);
+    ctx.body.appendChild(colorRow);
+
     const hint = document.createElement('div');
     hint.className = 'props-hint';
     hint.textContent = 'Перегорает при напряжении ≥ 2× номинала';
